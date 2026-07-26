@@ -8,7 +8,7 @@ controller. A press starts or clears the shared Call on every Station.
 
 The production image is the primary deployment method.
 
-**Download the production image:** [ADD DOWNLOAD LINK HERE](ADD-PRODUCTION-IMAGE-DOWNLOAD-LINK)
+**Download the production image:** [V1.0.1](https://yourcloud.duckdns.org/s/rYfksBZHqeJ4RrF)
 
 ### What you need
 
