@@ -29,7 +29,6 @@ class Gpio:
         self.led = None
         self.error = None
         self.led_on = False
-        self.setup_window_seconds = 60
         self.setup_hold_seconds = 10
         self.cancel_hold_seconds = 10
 
@@ -110,7 +109,7 @@ class Gpio:
         }
 
     def _watch_for_setup_mode(self) -> None:
-        """Accept a deliberate ten-second button hold only just after boot."""
+        """Enter setup mode after a deliberate ten-second button hold."""
         try:
             if self.app.network is not None and not self.app.network.has_known_networks():
                 self.app.logger.info("No saved Wi-Fi networks; entering setup mode")
@@ -119,10 +118,11 @@ class Gpio:
         except Exception as error:
             self.app.logger.warning("Could not check saved Wi-Fi networks: %s", error)
 
-        deadline = time.monotonic() + self.setup_window_seconds
         held_since = None
 
-        while time.monotonic() < deadline and not self.app.setup_mode:
+        # Keep watching for the complete service lifetime. A station may need
+        # recovery long after boot, so this must not be a boot-only window.
+        while self.app.running and not self.app.setup_mode:
             try:
                 pressed = self.button.is_pressed
             except Exception as error:
@@ -132,6 +132,10 @@ class Gpio:
             if pressed:
                 held_since = held_since or time.monotonic()
                 if time.monotonic() - held_since >= self.setup_hold_seconds:
+                    self.app.logger.info(
+                        "Button held for %d seconds; entering setup mode",
+                        self.setup_hold_seconds,
+                    )
                     self.app.enter_setup_mode()
                     return
             else:

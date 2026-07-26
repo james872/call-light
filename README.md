@@ -32,7 +32,8 @@ The production image is the primary deployment method.
 
 Setup mode is indicated by three short LED flashes followed by a pause. Hold
 the physical button for 10 seconds while in setup mode to leave it and restart
-the Station.
+the Station. While running normally, holding the physical button for 10
+seconds enters setup mode at any time.
 
 The image must be built from the release tag, include the Call Light service,
 and contain no saved NetworkManager Wi-Fi profiles. The first boot generates
