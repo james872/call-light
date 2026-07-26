@@ -20,7 +20,7 @@ The production image is the primary deployment method.
 
 ### First-run deployment from the image
 
-1. Flash the Call Light `1.0.0` production image to the microSD card.
+1. Flash the Call Light `1.0.1` production image to the microSD card.
 2. Insert the card and power the Station.
 3. The factory configuration uses the station name `default` and contains no
    saved Wi-Fi networks, so the Station enters setup mode automatically.
@@ -29,6 +29,9 @@ The production image is the primary deployment method.
 5. Open [http://192.168.2.1:8080](http://192.168.2.1:8080).
 6. Save the venue Wi-Fi network, set the station name, then reboot the
    Station. It joins the highest-priority saved Wi-Fi network that it finds.
+7. The username and password for the pi is
+      User:       pi
+      Password:   Raspberry
 
 Setup mode is indicated by three short LED flashes followed by a pause. Hold
 the physical button for 10 seconds while in setup mode to leave it and restart
