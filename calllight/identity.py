@@ -1,27 +1,54 @@
 """
 Station identity.
 
-The protocol identifies stations only by Station ID: a UUID
-generated on first run and persisted locally. Hostname plays
-no protocol role.
+The protocol identifies stations only by Station ID. On Raspberry Pi
+hardware, the ID is a deterministic UUID derived from wlan0's permanent
+MAC address. This makes cloned production images safe: every physical
+station receives its own identity at startup. Hostname plays no protocol
+role.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from pathlib import Path
 
 from .constants import STATION_ID_FILE
 
 
+WLAN0_MAC_FILE = Path("/sys/class/net/wlan0/address")
+
+
+def _wlan0_mac() -> str | None:
+    """Return wlan0's canonical MAC address, if it is available."""
+
+    try:
+        mac = WLAN0_MAC_FILE.read_text().strip().lower()
+    except OSError:
+        return None
+
+    if not re.fullmatch(r"[0-9a-f]{2}(?::[0-9a-f]{2}){5}", mac):
+        return None
+
+    return mac
+
+
+def _mac_station_id(mac: str) -> str:
+    """Create a stable UUID without exposing the MAC address on the wire."""
+
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "call-light:wlan0:%s" % mac))
+
+
 def get_station_id(path: Path = STATION_ID_FILE) -> str:
     """
-    Load the persisted Station ID, generating it on first run.
+    Return the hardware-derived Station ID, falling back to a persisted UUID.
 
-    If the identity file cannot be written (development machine,
-    read-only filesystem), an ephemeral ID is used for this run
-    and a warning is logged.
+    On a Raspberry Pi, a deterministic UUID is derived from wlan0's MAC at
+    every startup. If an image contained another station's old identity file,
+    it is replaced. Development machines without wlan0 retain the previous
+    generated-and-persisted UUID behaviour.
 
     Returns
     -------
@@ -30,6 +57,29 @@ def get_station_id(path: Path = STATION_ID_FILE) -> str:
     """
 
     logger = logging.getLogger("call-light")
+
+    mac = _wlan0_mac()
+
+    if mac is not None:
+
+        station_id = _mac_station_id(mac)
+
+        try:
+
+            persisted = path.read_text().strip() if path.exists() else ""
+
+            if persisted != station_id:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(station_id + "\n")
+                logger.info("Derived Station ID from wlan0 MAC: %s", station_id)
+
+        except OSError:
+
+            logger.warning(
+                "Could not persist MAC-derived Station ID to %s", path
+            )
+
+        return station_id
 
     if path.exists():
 

@@ -39,8 +39,10 @@ the Station. While running normally, holding the physical button for 10
 seconds enters setup mode at any time.
 
 The image must be built from the release tag, include the Call Light service,
-and contain no saved NetworkManager Wi-Fi profiles. The first boot generates
-the Station ID; no Internet access is needed for normal operation.
+and contain no saved NetworkManager Wi-Fi profiles. Each startup derives the
+Station ID from the physical Pi's `wlan0` MAC address, so cloning an image does
+not duplicate Station identities; no Internet access is needed for normal
+operation.
 
 ## Using the Web UI
 

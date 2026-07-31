@@ -28,7 +28,7 @@ A performer's toggle action, regardless of source — the hardware button and th
 _Avoid_: click, tap, trigger (as distinct actions)
 
 **Station ID**:
-The UUID generated on a Station's first boot and persisted locally. The protocol identifies Stations only by Station ID; hostname plays no protocol role.
+The UUID deterministically derived from a Station's `wlan0` MAC address. The protocol identifies Stations only by Station ID; hostname plays no protocol role.
 _Avoid_: hostname (as identity), node id
 
 **Display Name**:
