@@ -104,11 +104,11 @@ class Messaging:
     # Sending
     #
 
-    def _message(self, msg_type: str) -> dict:
+    def _message(self, msg_type: str, source: str | None = None) -> dict:
 
         with self.app.lock:
 
-            return {
+            message = {
 
                 "protocol": PROTOCOL_VERSION,
                 "type": msg_type,
@@ -120,16 +120,21 @@ class Messaging:
 
             }
 
+            if source is not None:
+                message["source"] = source
+
+            return message
+
     def _send(self, message: dict) -> None:
 
         self.pub.send_string(json.dumps(message))
 
-    def broadcast_event(self, event_type: str) -> None:
+    def broadcast_event(self, event_type: str, source: str) -> None:
         """
         Broadcast a locally generated CALL or CLEAR event.
         """
 
-        self._send(self._message(event_type))
+        self._send(self._message(event_type, source))
 
     def _heartbeat_loop(self) -> None:
 
@@ -212,6 +217,7 @@ class Messaging:
                 message["counter"],
                 message["state_origin"],
                 message["display_name"],
+                message.get("source", "unknown"),
             )
 
         elif msg_type == MSG_HEARTBEAT:

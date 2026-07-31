@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from pathlib import Path
 import subprocess
+import threading
+import time
 
 from flask import Flask
 from flask import jsonify
@@ -97,6 +99,34 @@ def create_web_app(calllight, network: NetworkManager | None = None) -> Flask:
             "changed": changed,
             "settings": calllight.settings(),
         })
+
+    @app.route("/api/restore-defaults", methods=["POST"])
+    def api_restore_defaults():
+
+        try:
+            settings = calllight.restore_defaults()
+        except RuntimeError as error:
+            return jsonify({"error": str(error)}), 400
+
+        def clear_networks_and_restart() -> None:
+            # Let the HTTP response leave before disconnecting the current Wi-Fi.
+            time.sleep(1)
+            try:
+                network.clear_saved_networks()
+            except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                calllight.logger.warning(
+                    "Could not clear saved Wi-Fi networks: %s", error
+                )
+                return
+            subprocess.Popen(["systemctl", "restart", "call-light.service"])
+
+        threading.Thread(
+            target=clear_networks_and_restart,
+            name="restore-defaults",
+            daemon=True,
+        ).start()
+
+        return jsonify({"status": "restoring", "settings": settings})
 
     @app.route("/api/update/check")
     def api_update_check():

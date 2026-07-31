@@ -218,6 +218,10 @@
 <span id="reboot-status"></span>
 
 <p><button id="setup-mode-start">Start setup mode</button></p>
+<p>
+<button id="restore-defaults" class="danger">Restore defaults</button>
+<span id="restore-status"></span>
+</p>
 
 <h2>Settings</h2>
 
@@ -241,7 +245,7 @@
 <tr>
 <td>Brightness</td>
 <td>
-<input id="set-brightness" type="range" min="5" max="100" step="5">
+<input id="set-brightness" type="range" min="0" max="100" step="1">
 <span id="set-brightness-value"></span>%
 </td>
 </tr>
@@ -364,10 +368,11 @@ Station ID {{ status.station_id }} &middot; {{ status.hostname }}
             const label =
                 event.type === "CALL" ? "Call from " : "Clear from ";
 
+            const source = event.source ? " via " + event.source : "";
             const note = event.note ? " (" + event.note + ")" : "";
 
             return "<li>" + time + " &mdash; "
-                + label + event.origin_name + note + "</li>";
+                + label + escapeHtml(event.origin_name) + source + note + "</li>";
         }).join("");
     }
 
@@ -436,10 +441,27 @@ Station ID {{ status.station_id }} &middot; {{ status.hostname }}
     const setBrightness = document.getElementById("set-brightness");
     const settingsStatus = document.getElementById("settings-status");
 
+    const brightnessMinimum = 5;
+    const brightnessMaximum = 100;
+
+    function brightnessFromSlider() {
+        const position = Number(setBrightness.value) / 100;
+        return Math.round(brightnessMinimum * Math.pow(
+            brightnessMaximum / brightnessMinimum,
+            position,
+        ));
+    }
+
+    function sliderFromBrightness(brightness) {
+        return Math.round(100 * Math.log(
+            Number(brightness) / brightnessMinimum,
+        ) / Math.log(brightnessMaximum / brightnessMinimum));
+    }
+
     function showSettings(settings) {
         setName.value = settings.display_name;
         setRate.value = settings.flash_rate_ms;
-        setBrightness.value = settings.led_brightness;
+        setBrightness.value = sliderFromBrightness(settings.led_brightness);
         syncSliderLabels();
 
         //
@@ -454,7 +476,7 @@ Station ID {{ status.station_id }} &middot; {{ status.hostname }}
         document.getElementById("set-rate-value").textContent =
             setRate.value;
         document.getElementById("set-brightness-value").textContent =
-            setBrightness.value;
+            brightnessFromSlider();
     }
 
     setRate.addEventListener("input", syncSliderLabels);
@@ -476,7 +498,7 @@ Station ID {{ status.station_id }} &middot; {{ status.hostname }}
             body: JSON.stringify({
                 display_name: setName.value,
                 flash_rate_ms: Number(setRate.value),
-                led_brightness: Number(setBrightness.value),
+                led_brightness: brightnessFromSlider(),
             }),
         });
 
@@ -650,6 +672,23 @@ Station ID {{ status.station_id }} &middot; {{ status.hostname }}
         if (!confirm(message)) return;
         const result = await (await fetch("/api/setup", { method: "POST" })).json();
         if (result.error) alert(result.error);
+    });
+
+    document.getElementById("restore-defaults").addEventListener("click", async () => {
+        if (!confirm(
+            "Restore defaults? This resets the station name, hostname, flash rate, and brightness; deletes every saved Wi-Fi network; then restarts into setup mode."
+        )) {
+            return;
+        }
+        document.getElementById("restore-status").textContent = "Restoring…";
+        const response = await fetch("/api/restore-defaults", { method: "POST" });
+        const result = await response.json();
+        if (result.error) {
+            document.getElementById("restore-status").textContent = result.error;
+            return;
+        }
+        document.getElementById("restore-status").textContent =
+            "Restarting into setup mode…";
     });
 
     //

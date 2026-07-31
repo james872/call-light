@@ -1,99 +1,121 @@
 # Call Light
 
 Call Light is a peer-to-peer visual call system for live musicians. Each
-Station is a Raspberry Pi with a momentary button and LED; there is no master
-controller. A press starts or clears the shared Call on every Station.
+station is a Raspberry Pi with a pushbutton and LED. Pressing **Call** or
+**Clear** at one station updates every station on the same network; there is
+no master controller.
 
 ## Production deployment
 
-The production image is the primary deployment method.
+The production image is the normal way to deploy Call Light. Before releasing
+v1.2.0, replace the link below with the final image download location.
 
-**Download the latest production image:** [V1.0.1](https://yourcloud.duckdns.org/s/rYfksBZHqeJ4RrF)
+**Production image:** _add the v1.2.0 release image link here_
 
 ### What you need
 
-- A Raspberry Pi Zero W (or compatible Raspberry Pi)
-- A **minimum 4 GB** microSD card
-- A momentary pushbutton connected between BCM GPIO 17 and ground
-- An LED and suitable current-limiting resistor connected to BCM GPIO 27
-- 5 V USB power
+- Raspberry Pi Zero W or a compatible Raspberry Pi with Wi-Fi
+- 4 GB or larger microSD card
+- Momentary pushbutton between BCM GPIO 17 and ground
+- LED with a suitable current-limiting resistor on BCM GPIO 27
+- 5 V USB power supply
+- Phone or computer for first-time Wi-Fi setup
 
-### First-run deployment from the image
+### First-time setup
 
-1. Flash the Call Light `1.0.1` production image to the microSD card.
-2. Insert the card and power the Station.
-3. The factory configuration uses the station name `default` and contains no
-   saved Wi-Fi networks, so the Station enters setup mode automatically.
-4. Connect a phone or computer to the open Wi-Fi network named
-   `call-<last-six-hex-digits-of-the-wlan0-MAC>`.
-5. Open [http://192.168.2.1:8080](http://192.168.2.1:8080).
-6. Save the venue Wi-Fi network, set the station name, then reboot the
-   Station. It joins the highest-priority saved Wi-Fi network that it finds.
-7. The username and password for the pi is
-      User:       pi
-      Password:   Raspberry
+1. Flash the v1.2.0 production image to the microSD card and boot the Pi.
+2. A new image contains no saved Wi-Fi networks, so the station enters setup
+   mode automatically. The LED shows three short flashes followed by a pause.
+3. Connect a phone or computer to the station's open setup network:
+   `call-<last-six-hex-digits-of-wlan0-MAC>`.
+4. Open [http://192.168.2.1:8080](http://192.168.2.1:8080).
+5. Add the venue Wi-Fi network, set the station name, and reboot when the Web
+   UI asks you to. The station joins the highest-priority saved network it can
+   find.
+6. Repeat for every station.
 
-Setup mode is indicated by three short LED flashes followed by a pause. Hold
-the physical button for 10 seconds while in setup mode to leave it and restart
-the Station. While running normally, holding the physical button for 10
-seconds enters setup mode at any time.
+If the image enables SSH, change its default account password before putting a
+station into service.
 
-The image must be built from the release tag, include the Call Light service,
-and contain no saved NetworkManager Wi-Fi profiles. Each startup derives the
-Station ID from the physical Pi's `wlan0` MAC address, so cloning an image does
-not duplicate Station identities; no Internet access is needed for normal
-operation.
+The default Pi hostname is `call-<last-six-hex-digits-of-wlan0-MAC>`. Changing
+the station name in the Web UI changes the hostname to `call-<station-name>`
+(lowercase, with unsupported characters replaced by hyphens).
+
+## Setup and recovery mode
+
+A station enters setup mode in any of these cases:
+
+- It starts with no saved Wi-Fi networks.
+- **Start setup mode** is selected in the Web UI.
+- The physical button is held for at least 10 seconds while the service is
+  running.
+
+Setup mode creates the `call-<MAC-suffix>` Wi-Fi network at
+`192.168.2.1:8080`. Hold the physical button for 10 seconds in setup mode to
+leave it and restart the station.
 
 ## Using the Web UI
 
-Open the Station's IP address on port 8080 from a device on the same network.
-The Web UI provides:
+On the venue network, open `http://<station-IP>:8080`. The Web UI provides:
 
-- Call/Clear control and live Station status
-- Station list, peer health, and the latest 10 events
-- Station name, LED brightness, and flash-rate settings
-- Saved Wi-Fi networks, order, and current network details
-- Setup mode and reboot controls
-- Per-Station software update checks
+- **Call** and **Clear** controls with live station status.
+- A station list, peer health, and the latest 10 events. Each call or clear
+  records whether it came from the Web UI or a physical button.
+- Station name, flash rate, and a logarithmic LED-brightness slider for useful
+  low-light adjustment as well as full output.
+- Saved Wi-Fi networks, priority ordering, and current network details.
+- Setup mode, reboot, and per-station software update controls.
+- **Restore defaults**, which restores the MAC-based default hostname, clears
+  all saved Wi-Fi networks, sets the flash rate to 200 ms, and sets brightness
+  to 100%. The station restarts and returns to setup mode.
 
-Changing a Station name prompts for a reboot. Rebooting applies the configured
-name to the Pi hostname and ensures subsequent event and peer messages use the
-new name.
+## Station identity and discovery
+
+Each station derives its identity from its physical `wlan0` MAC address at
+startup. This means an image can be copied to many Pis without creating
+duplicate station IDs.
+
+Stations discover one another with mDNS and exchange events directly over the
+same Wi-Fi LAN. The network must allow client-to-client traffic and multicast
+mDNS; guest networks that isolate Wi-Fi clients will prevent discovery.
+Internet access is not required once stations are configured.
 
 ## Updates
 
-Each Station checks GitHub for newer release tags. In the Web UI select
-**Check for updates**, then **Update**. The Station is temporarily offline
-while it installs the release and restarts automatically.
+In the Web UI, select **Check for updates**, then **Update** on each station.
+The station is temporarily offline while it installs the selected release and
+restarts.
 
-Release tags and the root `VERSION` file must match exactly. Never move an
-already-pushed tag; create a new version tag for each release.
+Release tags and the root `VERSION` file must match exactly. Create a new tag
+for every release; never move a published tag.
 
 ## Recovery or developer installation
 
-If a Station has Internet access, install or repair it from a terminal with:
+For a station with Internet access, install or repair from a terminal with:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/james872/call-light/main/deploy/install-pi.sh | sudo bash
 ```
 
-The installer deploys the newest release tag and restarts
-`call-light.service`. Check the service and logs with:
+The installer installs system and Python dependencies, checks out the project,
+and restarts `call-light.service`. Check its status or live logs with:
 
 ```bash
 systemctl status call-light.service
 journalctl -u call-light.service -f
 ```
 
-`deploy/firstrun.sh` remains available for Raspberry Pi Imager-based online
-provisioning. It requires Wi-Fi and Internet access, so it is not used by the
-offline-ready production image.
+`deploy/firstrun.sh` is available for Raspberry Pi Imager online provisioning.
+It needs Wi-Fi and Internet access on first boot, so the offline-ready
+production image remains the preferred deployment method.
 
-## Network behaviour
+## Production image checklist
 
-Stations use mDNS discovery and direct ZeroMQ messaging on the same Wi-Fi LAN.
-Heartbeats repair missed events and identify offline peers. When Wi-Fi
-reconnects, the Station re-registers discovery so the mesh can reform.
+- Build from the v1.2.0 release tag with a matching `VERSION` file.
+- Enable `call-light.service`.
+- Do not include saved NetworkManager Wi-Fi profiles.
+- Verify setup mode, Wi-Fi joining, peer discovery, Call/Clear, and restore
+  defaults on real hardware before publishing the image.
 
 ## License
 

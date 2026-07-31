@@ -16,6 +16,7 @@ from .config import Config
 from .config import load_config
 from .config import save_config
 from .constants import DISPLAY_NAME_MAX_LENGTH
+from .constants import DEFAULT_FLASH_RATE_MS
 from .constants import EVENT_CALL
 from .constants import EVENT_CLEAR
 from .constants import FLASH_RATE_MAX_MS
@@ -28,6 +29,7 @@ from .constants import PROTOCOL_VERSION
 from .constants import STATE_CALLING
 from .constants import STATE_IDLE
 from .identity import get_station_id
+from .identity import default_hostname
 from .logger import configure_logger
 from .version import __version__
 
@@ -154,10 +156,15 @@ class CallLight:
             self.state_counter += 1
             self.state_origin = self.station_id
 
-            self.add_event(event_type, self.station_id, self.display_name)
+            self.add_event(
+                event_type,
+                self.station_id,
+                self.display_name,
+                source=source,
+            )
 
         if self.transport is not None:
-            self.transport.broadcast_event(event_type)
+            self.transport.broadcast_event(event_type, source)
 
         self.logger.info("Local press (%s) -> %s", source, event_type)
 
@@ -169,6 +176,7 @@ class CallLight:
         counter: int,
         origin: str,
         origin_name: str,
+        source: str = "unknown",
     ) -> None:
         """
         Apply a CALL or CLEAR event received from a peer.
@@ -179,7 +187,7 @@ class CallLight:
 
         with self.lock:
 
-            self.add_event(event_type, origin, origin_name)
+            self.add_event(event_type, origin, origin_name, source=source)
 
             if not self._is_newer(counter, origin):
                 return
@@ -237,6 +245,7 @@ class CallLight:
                 origin,
                 self.peer_display_name(origin),
                 note="via heartbeat from %s" % from_name,
+                source="heartbeat",
             )
 
             self.logger.info(
@@ -472,7 +481,10 @@ class CallLight:
         if not slug:
             return
 
-        hostname = "call-%s" % slug
+        self._set_hostname("call-%s" % slug)
+
+    def _set_hostname(self, hostname: str) -> None:
+        """Apply a validated hostname using the platform's best mechanism."""
 
         if hostname == self.hostname:
             return
@@ -549,6 +561,27 @@ class CallLight:
 
         self.hostname = hostname
 
+    def restore_defaults(self) -> dict:
+        """Restore station settings and its MAC-derived default name."""
+
+        hostname = default_hostname()
+
+        with self.lock:
+            self.display_name = hostname
+            self.config.display_name = hostname
+            self.config.flash_rate_ms = DEFAULT_FLASH_RATE_MS
+            self.config.led_brightness = 100
+
+        try:
+            save_config(self.config)
+        except OSError as error:
+            self.logger.warning("Could not persist restored settings: %s", error)
+
+        self._set_hostname(hostname)
+        self.logger.info("Restored station defaults")
+
+        return self.settings()
+
     #
     # Events
     #
@@ -559,6 +592,7 @@ class CallLight:
         origin_id: str,
         origin_name: str,
         note: str | None = None,
+        source: str | None = None,
     ) -> None:
         """
         Add a Call or Clear event to the in-memory Event Log.
@@ -576,6 +610,7 @@ class CallLight:
                     "origin_id": origin_id,
                     "origin_name": origin_name,
                     "note": note,
+                    "source": source,
                 }
             )
 
@@ -586,10 +621,11 @@ class CallLight:
             self.events = self.events[-MAX_EVENTS:]
 
         self.logger.info(
-            "Event: %s from %s%s",
+            "Event: %s from %s%s%s",
             event_type,
             origin_name,
             " (%s)" % note if note else "",
+            " via %s" % source if source else "",
         )
 
     def event_snapshot(self) -> list[dict]:

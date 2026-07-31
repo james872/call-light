@@ -152,6 +152,12 @@ class NetworkManager:
         """Whether a normal saved Wi-Fi profile exists for boot auto-connect."""
         return bool(self._profiles())
 
+    def clear_saved_networks(self) -> None:
+        """Delete every normal saved Wi-Fi profile on this station."""
+
+        for profile in self._profiles():
+            self.delete(profile["uuid"])
+
     def stop_setup_hotspot(self) -> None:
         """Remove the temporary AP and allow normal Wi-Fi auto-connect again."""
         name = "call-light-setup"

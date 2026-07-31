@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 from unittest.mock import patch
 
+from calllight.identity import default_hostname
 from calllight.identity import get_station_id
 
 
@@ -33,3 +34,10 @@ class StationIdentityTests(unittest.TestCase):
 
             with patch("calllight.identity._wlan0_mac", return_value=None):
                 self.assertEqual(get_station_id(identity_file), "development-id")
+
+    def test_default_hostname_uses_the_mac_suffix(self) -> None:
+        with patch(
+            "calllight.identity._wlan0_mac",
+            return_value="b8:27:eb:99:59:ee",
+        ):
+            self.assertEqual(default_hostname(), "call-9959ee")

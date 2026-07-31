@@ -41,6 +41,17 @@ def _mac_station_id(mac: str) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, "call-light:wlan0:%s" % mac))
 
 
+def default_hostname() -> str:
+    """Return this station's factory-default hostname from its wlan0 MAC."""
+
+    mac = _wlan0_mac()
+
+    if mac is None:
+        raise RuntimeError("Could not read the Wi-Fi MAC address")
+
+    return "call-%s" % mac.replace(":", "")[-6:]
+
+
 def get_station_id(path: Path = STATION_ID_FILE) -> str:
     """
     Return the hardware-derived Station ID, falling back to a persisted UUID.
