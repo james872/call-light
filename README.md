@@ -10,7 +10,7 @@ no master controller.
 The production image is the normal way to deploy Call Light. Before releasing
 v1.2.0, replace the link below with the final image download location.
 
-**Production image:** _add the v1.2.0 release image link here_
+**Production image:** [V1.2.0](https://yourcloud.duckdns.org/s/R4KNdyLzjWkoPMi)
 
 ### What you need
 
