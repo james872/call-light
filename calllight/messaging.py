@@ -261,10 +261,10 @@ class Messaging:
     def _connect_announced_stations(self, stations) -> None:
         """Record and connect to valid endpoints advertised by a live peer.
 
-        A roster is emitted only by a peer that has recently received a
-        heartbeat from the listed station. It is therefore valid liveness
-        evidence while the direct subscription to that station is established
-        (or reconnects after a power cycle).
+        Roster entries repair connection paths, but do not update liveness.
+        Only a direct heartbeat from a station updates its ``last_seen`` time;
+        otherwise stale roster entries can keep an offline station shown as
+        online indefinitely as they circulate around the mesh.
         """
 
         if not isinstance(stations, list):
@@ -302,6 +302,5 @@ class Messaging:
                 display_name=display_name,
                 address=address,
                 messaging_port=port,
-                last_seen=time.monotonic(),
             )
             self.connect_peer(address, port)

@@ -5,7 +5,6 @@ import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
-from unittest.mock import ANY
 
 try:
     from calllight.application import CallLight
@@ -106,7 +105,6 @@ class MeshRecoveryTests(unittest.TestCase):
             display_name="Bravo",
             address="192.168.50.102",
             messaging_port=5555,
-            last_seen=ANY,
         )
         messaging.connect_peer.assert_called_once_with("192.168.50.102", 5555)
 

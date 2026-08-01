@@ -631,7 +631,11 @@ Station ID {{ status.station_id }} &middot; {{ status.hostname }}
             wifiActionStatus.className = "error";
             wifiActionStatus.textContent = result.error;
         } else {
-            wifiActionStatus.textContent = method === "PUT" ? "Network saved." : "Connected.";
+            wifiActionStatus.textContent = method === "PUT"
+                ? "Network saved."
+                : result.restarting
+                    ? "Connected. Leaving setup mode and restarting…"
+                    : "Connected.";
             renderNetwork(result);
         }
     }

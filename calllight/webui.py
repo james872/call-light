@@ -151,7 +151,17 @@ def create_web_app(calllight, network: NetworkManager | None = None) -> Flask:
             network.connect(body.get("ssid", ""), body.get("password"))
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
             return jsonify({"error": str(error)}), 400
-        return jsonify(network.snapshot())
+
+        snapshot = network.snapshot()
+
+        # A setup hotspot is a temporary network. Once the user has joined a
+        # venue Wi-Fi network, remove the hotspot profile and restart so the
+        # service returns to its normal discovery and reporting mode.
+        if calllight.setup_mode:
+            calllight.exit_setup_mode()
+            snapshot["restarting"] = True
+
+        return jsonify(snapshot)
 
     @app.route("/api/network", methods=["PUT"])
     def api_network_add():
