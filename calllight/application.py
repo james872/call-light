@@ -365,6 +365,51 @@ class CallLight:
                 if self.peer_status(peer) == "online"
             )
 
+    def station_announcements(self, address: str | None) -> list[dict]:
+        """Return this station and currently-online peers for mesh repair.
+
+        Discovery remains the normal way to find stations.  The roster carried
+        by outbound messages makes recovery resilient to a missed mDNS
+        re-announcement after a station loses power or changes Wi-Fi address.
+        Only currently-online peers with a known endpoint are propagated, so
+        an old offline address is not repeatedly advertised around the mesh.
+        """
+
+        with self.lock:
+
+            stations = []
+
+            if address:
+                stations.append(
+                    {
+                        "station_id": self.station_id,
+                        "display_name": self.display_name,
+                        "address": address,
+                        "messaging_port": self.config.messaging_port,
+                    }
+                )
+
+            for station_id, peer in self.peers.items():
+
+                peer_address = peer.get("address")
+                peer_port = peer.get("messaging_port")
+
+                if (
+                    self.peer_status(peer) == "online"
+                    and peer_address
+                    and peer_port
+                ):
+                    stations.append(
+                        {
+                            "station_id": station_id,
+                            "display_name": peer["display_name"],
+                            "address": peer_address,
+                            "messaging_port": peer_port,
+                        }
+                    )
+
+            return stations
+
     #
     # Settings
     #

@@ -78,7 +78,9 @@ duplicate station IDs.
 Stations discover one another with mDNS and exchange events directly over the
 same Wi-Fi LAN. The network must allow client-to-client traffic and multicast
 mDNS; guest networks that isolate Wi-Fi clients will prevent discovery.
-Internet access is not required once stations are configured.
+Each Call, Clear, and heartbeat also carries the currently reachable station
+endpoints, helping a station rejoin the mesh after a power loss or Wi-Fi
+reconnection. Internet access is not required once stations are configured.
 
 ## Updates
 

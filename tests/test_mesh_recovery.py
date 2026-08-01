@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import threading
+import time
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+try:
+    from calllight.application import CallLight
+    from calllight.constants import PROTOCOL_VERSION
+    from calllight.messaging import Messaging
+except ModuleNotFoundError:
+    CallLight = None
+    Messaging = None
+    PROTOCOL_VERSION = None
+
+
+@unittest.skipUnless(
+    CallLight is not None,
+    "Call Light runtime dependencies are not installed",
+)
+class MeshRecoveryTests(unittest.TestCase):
+
+    def test_station_roster_contains_only_reachable_peers(self) -> None:
+        app = object.__new__(CallLight)
+        app.lock = threading.RLock()
+        app.station_id = "station-a"
+        app.display_name = "Alpha"
+        app.config = SimpleNamespace(messaging_port=5555)
+        app.peers = {
+            "station-b": {
+                "display_name": "Bravo",
+                "address": "192.168.50.102",
+                "messaging_port": 5555,
+                "last_seen": time.monotonic(),
+                "protocol_version": PROTOCOL_VERSION,
+                "state": "IDLE",
+            },
+            "station-c": {
+                "display_name": "Charlie",
+                "address": "192.168.50.103",
+                "messaging_port": 5555,
+                "last_seen": time.monotonic() - 60,
+                "protocol_version": PROTOCOL_VERSION,
+                "state": "IDLE",
+            },
+        }
+
+        self.assertEqual(
+            app.station_announcements("192.168.50.101"),
+            [
+                {
+                    "station_id": "station-a",
+                    "display_name": "Alpha",
+                    "address": "192.168.50.101",
+                    "messaging_port": 5555,
+                },
+                {
+                    "station_id": "station-b",
+                    "display_name": "Bravo",
+                    "address": "192.168.50.102",
+                    "messaging_port": 5555,
+                },
+            ],
+        )
+
+    def test_received_roster_connects_only_valid_remote_endpoints(self) -> None:
+        messaging = object.__new__(Messaging)
+        messaging.app = SimpleNamespace(station_id="station-a")
+        messaging.app.record_peer = Mock()
+        messaging.connect_peer = Mock()
+
+        messaging._connect_announced_stations(
+            [
+                {
+                    "station_id": "station-b",
+                    "display_name": "Bravo",
+                    "address": "192.168.50.102",
+                    "messaging_port": 5555,
+                },
+                {
+                    "station_id": "station-a",
+                    "display_name": "Alpha",
+                    "address": "192.168.50.101",
+                    "messaging_port": 5555,
+                },
+                {
+                    "station_id": "loopback",
+                    "display_name": "Bad",
+                    "address": "127.0.0.1",
+                    "messaging_port": 5555,
+                },
+                {
+                    "station_id": "bad-port",
+                    "display_name": "Bad",
+                    "address": "192.168.50.104",
+                    "messaging_port": 0,
+                },
+            ]
+        )
+
+        messaging.app.record_peer.assert_called_once_with(
+            "station-b",
+            display_name="Bravo",
+            address="192.168.50.102",
+            messaging_port=5555,
+        )
+        messaging.connect_peer.assert_called_once_with("192.168.50.102", 5555)
+
+
+if __name__ == "__main__":
+    unittest.main()

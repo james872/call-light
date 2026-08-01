@@ -16,12 +16,14 @@ Wire format: one JSON object per message.
         "state":         str   sender's current state
         "counter":       int   state version counter
         "state_origin":  str   station id that produced the state version
+        "stations":      list  currently-online station endpoints
     }
 """
 
 from __future__ import annotations
 
 import json
+import ipaddress
 import threading
 import time
 
@@ -55,6 +57,8 @@ class Messaging:
         #
 
         self.endpoints: set[str] = set()
+        self.endpoint_lock = threading.Lock()
+        self.send_lock = threading.Lock()
 
     def start(self) -> None:
         """
@@ -91,12 +95,14 @@ class Messaging:
 
         endpoint = "tcp://%s:%d" % (address, port)
 
-        if endpoint in self.endpoints:
-            return
+        with self.endpoint_lock:
 
-        self.endpoints.add(endpoint)
+            if endpoint in self.endpoints:
+                return
 
-        self.sub.connect(endpoint)
+            self.endpoints.add(endpoint)
+
+            self.sub.connect(endpoint)
 
         self.app.logger.info("Connected to peer at %s", endpoint)
 
@@ -108,6 +114,11 @@ class Messaging:
 
         with self.app.lock:
 
+            address = None
+
+            if self.app.network is not None:
+                address = self.app.network.local_ip()
+
             message = {
 
                 "protocol": PROTOCOL_VERSION,
@@ -117,6 +128,7 @@ class Messaging:
                 "state": self.app.state,
                 "counter": self.app.state_counter,
                 "state_origin": self.app.state_origin,
+                "stations": self.app.station_announcements(address),
 
             }
 
@@ -127,7 +139,10 @@ class Messaging:
 
     def _send(self, message: dict) -> None:
 
-        self.pub.send_string(json.dumps(message))
+        # A ZeroMQ socket must not be used concurrently by the heartbeat and
+        # Web/GPIO event threads.
+        with self.send_lock:
+            self.pub.send_string(json.dumps(message))
 
     def broadcast_event(self, event_type: str, source: str) -> None:
         """
@@ -208,6 +223,8 @@ class Messaging:
             state=message["state"],
         )
 
+        self._connect_announced_stations(message.get("stations", []))
+
         msg_type = message["type"]
 
         if msg_type in (EVENT_CALL, EVENT_CLEAR):
@@ -229,3 +246,44 @@ class Messaging:
                 station_id,
                 message["display_name"],
             )
+
+    def _connect_announced_stations(self, stations) -> None:
+        """Record and connect to valid endpoints advertised by a live peer."""
+
+        if not isinstance(stations, list):
+            return
+
+        for station in stations:
+
+            if not isinstance(station, dict):
+                continue
+
+            station_id = station.get("station_id")
+            display_name = station.get("display_name")
+            address = station.get("address")
+            port = station.get("messaging_port")
+
+            if (
+                not isinstance(station_id, str)
+                or station_id == self.app.station_id
+                or not isinstance(display_name, str)
+                or not isinstance(address, str)
+            ):
+                continue
+
+            try:
+                parsed_address = ipaddress.ip_address(address)
+                port = int(port)
+            except (TypeError, ValueError):
+                continue
+
+            if parsed_address.is_loopback or not 1 <= port <= 65535:
+                continue
+
+            self.app.record_peer(
+                station_id,
+                display_name=display_name,
+                address=address,
+                messaging_port=port,
+            )
+            self.connect_peer(address, port)
