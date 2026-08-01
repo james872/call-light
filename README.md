@@ -7,8 +7,7 @@ no master controller.
 
 ## Production deployment
 
-The production image is the normal way to deploy Call Light. Before releasing
-v1.2.0, replace the link below with the final image download location.
+The production image is the normal way to deploy Call Light. Download the image below and flash it to and SD Card using raspberry Pi imager.  Once you have installed the production image you can use the 'check for updates' feature in the Web UI to upgrade to the latest release.
 
 **Production image:** [V1.2.0](https://yourcloud.duckdns.org/s/R4KNdyLzjWkoPMi)
 
@@ -17,7 +16,7 @@ v1.2.0, replace the link below with the final image download location.
 - Raspberry Pi Zero W or a compatible Raspberry Pi with Wi-Fi
 - 4 GB or larger microSD card
 - Momentary pushbutton between BCM GPIO 17 and ground
-- LED with a suitable current-limiting resistor on BCM GPIO 27
+- LED with a suitable current-limiting resistor on BCM GPIO 27 (220 Ohm for standard 2v LED)
 - 5 V USB power supply
 - Phone or computer for first-time Wi-Fi setup
 
