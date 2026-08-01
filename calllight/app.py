@@ -32,19 +32,21 @@ def main() -> None:
         last_ip = None
         while calllight.running:
             current_ip = network.local_ip()
-            if current_ip and current_ip != last_ip:
-                if last_ip is not None:
-                    calllight.logger.info(
-                        "Wi-Fi address changed (%s -> %s); restarting discovery",
-                        last_ip,
-                        current_ip,
-                    )
-                else:
-                    calllight.logger.info(
-                        "Wi-Fi address available (%s); restarting discovery",
-                        current_ip,
-                    )
-                discovery.restart()
+            if current_ip != last_ip:
+                messaging.set_local_address(current_ip)
+                if current_ip:
+                    if last_ip is not None:
+                        calllight.logger.info(
+                            "Wi-Fi address changed (%s -> %s); restarting discovery",
+                            last_ip,
+                            current_ip,
+                        )
+                    else:
+                        calllight.logger.info(
+                            "Wi-Fi address available (%s); restarting discovery",
+                            current_ip,
+                        )
+                    discovery.restart()
             last_ip = current_ip
             time.sleep(2)
 

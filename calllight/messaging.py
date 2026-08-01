@@ -59,6 +59,8 @@ class Messaging:
         self.endpoints: set[str] = set()
         self.endpoint_lock = threading.Lock()
         self.send_lock = threading.Lock()
+        self.address_lock = threading.Lock()
+        self.local_address: str | None = None
 
     def start(self) -> None:
         """
@@ -110,14 +112,23 @@ class Messaging:
     # Sending
     #
 
+    def set_local_address(self, address: str | None) -> None:
+        """Update the Wi-Fi address advertised in the peer roster.
+
+        This is called by the background connectivity watcher. Keeping it
+        cached means a Call or Clear never waits for an ``nmcli`` subprocess
+        before it can be sent to the other stations.
+        """
+
+        with self.address_lock:
+            self.local_address = address
+
     def _message(self, msg_type: str, source: str | None = None) -> dict:
 
+        with self.address_lock:
+            address = self.local_address
+
         with self.app.lock:
-
-            address = None
-
-            if self.app.network is not None:
-                address = self.app.network.local_ip()
 
             message = {
 
@@ -248,7 +259,13 @@ class Messaging:
             )
 
     def _connect_announced_stations(self, stations) -> None:
-        """Record and connect to valid endpoints advertised by a live peer."""
+        """Record and connect to valid endpoints advertised by a live peer.
+
+        A roster is emitted only by a peer that has recently received a
+        heartbeat from the listed station. It is therefore valid liveness
+        evidence while the direct subscription to that station is established
+        (or reconnects after a power cycle).
+        """
 
         if not isinstance(stations, list):
             return
@@ -285,5 +302,6 @@ class Messaging:
                 display_name=display_name,
                 address=address,
                 messaging_port=port,
+                last_seen=time.monotonic(),
             )
             self.connect_peer(address, port)

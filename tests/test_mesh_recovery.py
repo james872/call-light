@@ -5,6 +5,7 @@ import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
+from unittest.mock import ANY
 
 try:
     from calllight.application import CallLight
@@ -105,8 +106,31 @@ class MeshRecoveryTests(unittest.TestCase):
             display_name="Bravo",
             address="192.168.50.102",
             messaging_port=5555,
+            last_seen=ANY,
         )
         messaging.connect_peer.assert_called_once_with("192.168.50.102", 5555)
+
+    def test_messages_use_the_cached_address_without_reading_network(self) -> None:
+        messaging = object.__new__(Messaging)
+        messaging.address_lock = threading.Lock()
+        messaging.local_address = None
+        messaging.app = SimpleNamespace(
+            lock=threading.RLock(),
+            station_id="station-a",
+            display_name="Alpha",
+            state="IDLE",
+            state_counter=4,
+            state_origin="station-a",
+            station_announcements=Mock(return_value=[]),
+        )
+
+        messaging.set_local_address("192.168.50.101")
+        message = messaging._message("CALL")
+
+        messaging.app.station_announcements.assert_called_once_with(
+            "192.168.50.101"
+        )
+        self.assertEqual(message["stations"], [])
 
 
 if __name__ == "__main__":
