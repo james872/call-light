@@ -365,6 +365,26 @@ class CallLight:
                 if self.peer_status(peer) == "online"
             )
 
+    def offline_peer_endpoints(self) -> list[tuple[str, int]]:
+        """Return known endpoints whose direct heartbeat has timed out.
+
+        The messaging layer uses this to recreate a stale ZeroMQ subscription
+        after a peer has rebooted. Liveness itself remains based only on direct
+        heartbeats, not on a relayed peer roster.
+        """
+
+        with self.lock:
+
+            return [
+                (peer["address"], peer["messaging_port"])
+                for peer in self.peers.values()
+                if (
+                    self.peer_status(peer) == "offline"
+                    and peer.get("address")
+                    and peer.get("messaging_port")
+                )
+            ]
+
     def station_announcements(self, address: str | None) -> list[dict]:
         """Return this station and currently-online peers for mesh repair.
 

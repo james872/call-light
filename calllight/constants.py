@@ -66,6 +66,11 @@ HEARTBEAT_INTERVAL_S = 2.0
 
 PEER_TIMEOUT_S = HEARTBEAT_INTERVAL_S * 3
 
+# Retry an existing direct subscription after a peer is declared offline.
+# This is deliberately shorter than the timeout so a station that has rebooted
+# at the same IP returns promptly without repeatedly rebuilding healthy links.
+PEER_RECONNECT_INTERVAL_S = 3.0
+
 #
 # States
 #

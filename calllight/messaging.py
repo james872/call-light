@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import ipaddress
+import queue
 import threading
 import time
 
@@ -33,6 +34,7 @@ from .constants import EVENT_CALL
 from .constants import EVENT_CLEAR
 from .constants import HEARTBEAT_INTERVAL_S
 from .constants import MSG_HEARTBEAT
+from .constants import PEER_RECONNECT_INTERVAL_S
 from .constants import PROTOCOL_VERSION
 
 
@@ -58,9 +60,11 @@ class Messaging:
 
         self.endpoints: set[str] = set()
         self.endpoint_lock = threading.Lock()
-        self.send_lock = threading.Lock()
+        self.connection_requests: queue.Queue[tuple[str, bool]] = queue.Queue()
+        self.send_requests: queue.Queue[dict] = queue.Queue()
         self.address_lock = threading.Lock()
         self.local_address: str | None = None
+        self.reconnect_attempts: dict[str, float] = {}
 
     def start(self) -> None:
         """
@@ -80,6 +84,12 @@ class Messaging:
         ).start()
 
         threading.Thread(
+            target=self._send_loop,
+            name="messaging-send",
+            daemon=True,
+        ).start()
+
+        threading.Thread(
             target=self._heartbeat_loop,
             name="messaging-heartbeat",
             daemon=True,
@@ -91,8 +101,8 @@ class Messaging:
         """
         Connect the SUB socket to a newly discovered peer.
 
-        ZeroMQ handles reconnection automatically, so a peer that
-        reboots does not need rediscovery here.
+        The receive thread owns the SUB socket, so this method queues the
+        connection rather than touching that socket from a discovery thread.
         """
 
         endpoint = "tcp://%s:%d" % (address, port)
@@ -104,9 +114,9 @@ class Messaging:
 
             self.endpoints.add(endpoint)
 
-            self.sub.connect(endpoint)
+            self.connection_requests.put((endpoint, False))
 
-        self.app.logger.info("Connected to peer at %s", endpoint)
+        self.app.logger.info("Connecting to peer at %s", endpoint)
 
     #
     # Sending
@@ -150,10 +160,24 @@ class Messaging:
 
     def _send(self, message: dict) -> None:
 
-        # A ZeroMQ socket must not be used concurrently by the heartbeat and
-        # Web/GPIO event threads.
-        with self.send_lock:
-            self.pub.send_string(json.dumps(message))
+        # The send thread owns the PUB socket; Web, GPIO, and heartbeat
+        # threads only enqueue messages.
+        self.send_requests.put(message)
+
+    def _send_loop(self) -> None:
+        """Send queued messages from the single PUB-socket owner thread."""
+
+        while self.app.running:
+
+            try:
+                message = self.send_requests.get(timeout=0.5)
+            except queue.Empty:
+                continue
+
+            try:
+                self.pub.send_string(json.dumps(message))
+            except zmq.ZMQError as error:
+                self.app.logger.warning("Could not send peer message: %s", error)
 
     def broadcast_event(self, event_type: str, source: str) -> None:
         """
@@ -166,9 +190,47 @@ class Messaging:
 
         while self.app.running:
 
+            self._retry_offline_peers()
             self._send(self._message(MSG_HEARTBEAT))
 
             time.sleep(HEARTBEAT_INTERVAL_S)
+
+    def _retry_offline_peers(self) -> None:
+        """Recreate stale subscriptions to peers whose heartbeat timed out.
+
+        In a PUB/SUB mesh the receiver owns the connection to a peer's PUB
+        socket. A Pi power cycle can leave that old subscription unusable even
+        after the peer has rebound the same address. Explicitly disconnecting
+        and reconnecting makes the returned station visible without requiring
+        the other stations to restart.
+        """
+
+        now = time.monotonic()
+
+        for address, port in self.app.offline_peer_endpoints():
+
+            endpoint = "tcp://%s:%d" % (address, port)
+
+            with self.endpoint_lock:
+
+                previous_attempt = self.reconnect_attempts.get(endpoint)
+
+                if (
+                    previous_attempt is not None
+                    and now - previous_attempt < PEER_RECONNECT_INTERVAL_S
+                ):
+                    continue
+
+                self.reconnect_attempts[endpoint] = now
+
+                if endpoint not in self.endpoints:
+                    self.endpoints.add(endpoint)
+
+                self.connection_requests.put((endpoint, True))
+
+            self.app.logger.info(
+                "Retrying connection to offline peer at %s", endpoint
+            )
 
     #
     # Receiving
@@ -180,6 +242,8 @@ class Messaging:
         poller.register(self.sub, zmq.POLLIN)
 
         while self.app.running:
+
+            self._apply_connection_requests()
 
             if not poller.poll(timeout=500):
                 continue
@@ -195,6 +259,21 @@ class Messaging:
                 self.app.logger.warning(
                     "Ignoring malformed message: %s", error
                 )
+
+    def _apply_connection_requests(self) -> None:
+        """Apply queued SUB changes from the socket-owning receive thread."""
+
+        while True:
+
+            try:
+                endpoint, reconnect = self.connection_requests.get_nowait()
+            except queue.Empty:
+                return
+
+            if reconnect:
+                self.sub.disconnect(endpoint)
+
+            self.sub.connect(endpoint)
 
     def _handle(self, message: dict) -> None:
 

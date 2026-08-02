@@ -3,6 +3,7 @@ from __future__ import annotations
 import threading
 import time
 import unittest
+import queue
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -129,6 +130,28 @@ class MeshRecoveryTests(unittest.TestCase):
             "192.168.50.101"
         )
         self.assertEqual(message["stations"], [])
+
+    def test_offline_peer_reconnect_is_rate_limited(self) -> None:
+        messaging = object.__new__(Messaging)
+        messaging.endpoint_lock = threading.Lock()
+        messaging.endpoints = {"tcp://192.168.50.102:5555"}
+        messaging.reconnect_attempts = {}
+        messaging.connection_requests = queue.Queue()
+        messaging.app = SimpleNamespace(
+            offline_peer_endpoints=Mock(
+                return_value=[("192.168.50.102", 5555)]
+            ),
+            logger=Mock(),
+        )
+
+        messaging._retry_offline_peers()
+        messaging._retry_offline_peers()
+
+        self.assertEqual(
+            messaging.connection_requests.get_nowait(),
+            ("tcp://192.168.50.102:5555", True),
+        )
+        self.assertTrue(messaging.connection_requests.empty())
 
 
 if __name__ == "__main__":
