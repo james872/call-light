@@ -168,10 +168,10 @@
 
 <table>
 <thead>
-<tr><th>Station</th><th>Status</th><th>Last seen</th></tr>
+<tr><th>Station</th><th>Status</th><th>IP address</th><th>Last seen</th></tr>
 </thead>
 <tbody id="peers">
-<tr><td colspan="3">Discovering&hellip;</td></tr>
+<tr><td colspan="4">Discovering&hellip;</td></tr>
 </tbody>
 </table>
 
@@ -329,7 +329,7 @@ Station ID {{ status.station_id }} &middot; {{ status.hostname }}
 
         if (peers.length === 0) {
             body.innerHTML =
-                "<tr><td colspan='3'>No stations discovered.</td></tr>";
+                "<tr><td colspan='4'>No stations discovered.</td></tr>";
             return;
         }
 
@@ -345,9 +345,16 @@ Station ID {{ status.station_id }} &middot; {{ status.hostname }}
                     ? "incompatible &mdash; update required"
                     : peer.status;
 
+            const address = peer.address
+                ? "<a href='http://" + escapeHtml(peer.address) + ":8080'"
+                    + " target='_blank' rel='noopener'>"
+                    + escapeHtml(peer.address) + "</a>"
+                : "&mdash;";
+
             return "<tr>"
                 + "<td>" + peer.display_name + "</td>"
                 + "<td class='" + peer.status + "'>" + label + "</td>"
+                + "<td>" + address + "</td>"
                 + "<td>" + seen + "</td>"
                 + "</tr>";
         }).join("");
