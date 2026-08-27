@@ -7,7 +7,19 @@ radius, and every remaining external edge has a 1 mm radius.
 The base's top rim and the lid's underside are deliberately square for a
 reliable fit.
 
-The small end face has these panel cutouts:
+## Optional bulkhead hardware
+
+The `bulkhead_components` list at the top of the SCAD file controls every
+bulkhead hole and its matching lid-skirt clearance.  The default is:
+
+```scad
+bulkhead_components = ["LED", "Pushbutton"];
+```
+
+Use any combination of `"LED"`, `"Pushbutton"`, `"Footswitch"`, and
+`"Stand mount"`.  An omitted item has no hole and no internal clearance cut.
+
+The pushbutton and LED are on the small control end face:
 
 - 19 mm for the bulkhead pushbutton
 - 8 mm for the bulkhead LED
@@ -23,6 +35,23 @@ to each other and were checked against their supplied outside dimensions:
 The two internal nuts have about 3.0 mm of clearance between their edges.  The
 model includes OpenSCAD assertions so an incompatible position or case size
 will fail during rendering rather than silently produce an unsuitable panel.
+
+When enabled, the footswitch jack is centred on the opposite small end face.
+It has a 12.5 mm panel hole and a 12 × 12 mm internal envelope extending
+32 mm into the case.  The default vertical position keeps that envelope above
+the Pi.  The mic-clip/stand mount is centred on the long side opposite PWR IN,
+with a 16.5 mm panel hole, 28 mm internal nut diameter, and a configurable
+5 mm internal nut depth (`stand_mount_internal_clearance_depth`).
+
+Each selected component removes a 0.5 mm-clearance, radiused cutout from the
+lid skirt, so its nut/envelope cannot collide with the fitted lid.  Adjust
+`bulkhead_clearance` if your printer or hardware needs more space.
+
+Set `split_skirt_corners = true` to cut the four skirt corners apart.  The
+`skirt_corner_gap` value is the direct diagonal gap between the two adjacent
+skirt sides at each *internal* corner; `0.5` produces a small 0.5 mm slit.
+This makes the four skirt sides flex independently for a tighter friction fit;
+leave it `false` for the stronger continuous skirt.
 
 ## Lid logo
 
@@ -74,10 +103,12 @@ The model also includes a 2.5 mm-high CSI camera connector.  Its top has
 fits.  A camera ribbon cable is not modelled; route it sideways before closing
 the lid if used.
 
-Set `part = "fit_check"` (the default) and use OpenSCAD Preview (F5) to see a
-wireframe case with a coloured Pi, the SD card, USB connectors, and camera
-connector.  Set `part = "pi_mockup"` to view only that reference part.  These
-modes are visual aids, not printable objects.
+Choose `part = "base"`, `"lid"`, or `"both"` for the normal case render.
+Set `fit_check = true` and use OpenSCAD Preview (F5) to add the coloured Pi,
+SD card, USB connectors, camera connector, and every selected bulkhead item to
+that same actual case view.  The bulkhead mockups include their external flange
+and internal fastening envelope.  Set `fit_check = false` before exporting an
+STL; fit-check geometry is visual-only and must not be included in a print.
 - Route the button and LED wires around the edges of the Pi and connect them to
   the GPIO pins used by the project (BCM 17 for the button and BCM 27 for the
   LED).

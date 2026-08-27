@@ -13,14 +13,17 @@
 
 $fn = 64;
 
-// Choose "base", "lid", "both", "pi_mockup", or "fit_check".
-// fit_check is the default visual assembly preview, not a printable part.
+// Choose the printable case geometry: "base", "lid", or "both".
 part = "both";
+
+// Show Pi and selected bulkhead reference parts with the chosen case geometry.
+// Keep this false when exporting a printable STL.
+fit_check = false;
 
 // Printer and enclosure fit.
 wall = 2.4;
 floor_thickness = 2.4;
-fit_clearance = 0.30;       // clearance on each side of the lid skirt
+fit_clearance = 0.10;       // clearance on each side of the lid skirt
 
 // Raspberry Pi Zero dimensions.  Pi Zero, Zero W and Zero 2 W use this PCB.
 pi_length = 65;
@@ -50,42 +53,69 @@ edge_radius = 1;            // radius on the remaining outside edges
 // Leave room for the SD card, which projects from the end opposite PWR IN.
 pi_x = 7;
 pi_y = 6;
-standoff_height = 3;
+standoff_height = 2;
 standoff_diameter = 5.5;
-peg_diameter = 2.5;         // light fit in the Pi's nominal 2.75 mm mounting hole
-peg_height = 1.2;
+peg_diameter = 2.6;         // light fit in the Pi's nominal 2.75 mm mounting hole
+peg_height = 3.5;
 
 // USB-power entrance in the long y=0 wall.  On Pi Zero boards, PWR IN is the
 // right-most micro-USB connector when the GPIO header is at the top.
 power_port_center_x = pi_x + 54;
-power_port_width = 12;
-power_port_height = 9;
-power_port_bottom_z = standoff_height + 0.5;
+power_port_width = 11;  //default 12
+power_port_height = 7.5;  // default 8
+power_port_bottom_z = standoff_height + 1;  //default 0.5
 
-// Bulkhead components in the small x=case_length end face.  Their centres are
-// measured from its lower-left outside corner: Y is across, Z is vertical.
-// The component dimensions are retained here so the fit checks below continue
-// to protect the panel layout when positions or case dimensions are changed.
+// Optional bulkhead hardware.  Remove any name from this list to omit its hole
+// and its lid-skirt clearance.  Valid names: "LED", "Pushbutton",
+// "Footswitch", and "Stand mount".
+bulkhead_components = ["LED", "Pushbutton", "Footswitch", "Stand mount"];
+bulkhead_clearance = 0.5;
+
+// Pushbutton and LED are on the x=case_length end face.  Y is across the face,
+// Z is vertical, and X depth is measured inwards from that face.
 button_internal_nut_diameter = 25;
 button_external_flange_diameter = 22;
 button_internal_clearance_depth = 25;
 button_face_y = 18;
 button_face_z = 17.5;
-button_hole_diameter = 19;
-led_internal_nut_diameter = 12;
+button_hole_diameter = 20;
+
+led_internal_nut_diameter = 11.5;
+led_internal_clearance_depth = 8;
 led_external_flange_diameter = 10;
 led_face_y = 37.5;
 led_face_z = 26.5;
-led_hole_diameter = 8;
+led_hole_diameter = 8.5;
+
+// Footswitch jack is on the opposite x=0 end face.  Its internal envelope is
+// a 12 mm square section extending 32 mm into the case.
+footswitch_internal_clearance_width = 17;
+footswitch_internal_clearance_height = 17;
+footswitch_internal_clearance_depth = 32;
+footswitch_external_flange_diameter = 12.5;
+footswitch_face_y = case_width / 2;
+footswitch_face_z = 18;
+footswitch_hole_diameter = 12.5;
+
+// Stand mount / mic-clip is on the long y=case_width side, opposite PWR IN.
+// Its nut diameter and depth are separate parameters to suit the chosen mount.
+stand_mount_internal_nut_diameter = 28;
+stand_mount_internal_clearance_depth = 5;
+stand_mount_external_flange_diameter = 28;
+stand_mount_face_x = case_length / 2;
+stand_mount_face_z = base_height / 2;
+stand_mount_hole_diameter = 16.5;
 
 // Retaining lid skirt.  It fits just inside the base instead of relying on
 // screws, leaving the lid removable for SD-card and wiring access.
-skirt_height = 5;
+skirt_height = 10;
 skirt_wall = 1.5;
+split_skirt_corners = true;
+skirt_corner_gap = 1;
 
 // Lid branding — Option A: wordmark, radiating light, and raspberry mark.
 // Set logo_depth to 0 to leave the lid plain.
-logo_depth = 0.6;
+logo_depth = 0.8;
 logo_text_size = 10;
 logo_center_y = case_width / 2;
 
@@ -100,17 +130,37 @@ button_led_nut_clearance =
          pow(led_face_z - button_face_z, 2)) -
     (button_internal_nut_diameter + led_internal_nut_diameter) / 2;
 
-// Fail early if later parameter edits would make the selected hardware clash
-// with an outside radius, the other component, or the Pi.
-assert(button_face_y - button_internal_nut_diameter / 2 > corner_radius);
-assert(case_width - button_face_y - button_internal_nut_diameter / 2 > corner_radius);
-assert(button_face_z - button_internal_nut_diameter / 2 > edge_radius);
-assert(base_height - button_face_z - button_internal_nut_diameter / 2 > edge_radius);
-assert(led_face_y - led_internal_nut_diameter / 2 > corner_radius);
-assert(case_width - led_face_y - led_internal_nut_diameter / 2 > corner_radius);
-assert(led_face_z - led_internal_nut_diameter / 2 > edge_radius);
-assert(base_height - led_face_z - led_internal_nut_diameter / 2 > edge_radius);
-assert(button_led_nut_clearance > 0);
+// Fail early if enabled hardware would clash with an outside radius or another
+// enabled component.  Clearances use the actual internal fastening envelope.
+function has_bulkhead(component) =
+    len([for (entry = bulkhead_components) if (entry == component) entry]) > 0;
+
+if (has_bulkhead("Pushbutton")) {
+    assert(button_face_y - button_internal_nut_diameter / 2 > corner_radius);
+    assert(case_width - button_face_y - button_internal_nut_diameter / 2 > corner_radius);
+    assert(button_face_z - button_internal_nut_diameter / 2 > edge_radius);
+    assert(base_height - button_face_z - button_internal_nut_diameter / 2 > edge_radius);
+}
+if (has_bulkhead("LED")) {
+    assert(led_face_y - led_internal_nut_diameter / 2 > corner_radius);
+    assert(case_width - led_face_y - led_internal_nut_diameter / 2 > corner_radius);
+    assert(led_face_z - led_internal_nut_diameter / 2 > edge_radius);
+    assert(base_height - led_face_z - led_internal_nut_diameter / 2 > edge_radius);
+}
+if (has_bulkhead("Pushbutton") && has_bulkhead("LED"))
+    assert(button_led_nut_clearance > 0);
+if (has_bulkhead("Footswitch")) {
+    assert(footswitch_face_y - footswitch_internal_clearance_width / 2 > corner_radius);
+    assert(case_width - footswitch_face_y - footswitch_internal_clearance_width / 2 > corner_radius);
+    assert(footswitch_face_z - footswitch_internal_clearance_height / 2 > edge_radius);
+    assert(base_height - footswitch_face_z - footswitch_internal_clearance_height / 2 > edge_radius);
+}
+if (has_bulkhead("Stand mount")) {
+    assert(stand_mount_face_x - stand_mount_internal_nut_diameter / 2 > corner_radius);
+    assert(case_length - stand_mount_face_x - stand_mount_internal_nut_diameter / 2 > corner_radius);
+    assert(stand_mount_face_z - stand_mount_internal_nut_diameter / 2 > edge_radius);
+    assert(base_height - stand_mount_face_z - stand_mount_internal_nut_diameter / 2 > edge_radius);
+}
 assert(control_bay_depth >= button_internal_clearance_depth);
 assert(sd_card_end_clearance >= 1);
 assert(camera_header_clearance >= 5);
@@ -154,6 +204,86 @@ module pi_standoff(x, y) {
     }
 }
 
+// A rectangular internal clearance with radiused corners, extruded along X.
+module rounded_clearance_x(depth, width, height, radius) {
+    hull()
+        for (y = [-width / 2 + radius, width / 2 - radius])
+            for (z = [-height / 2 + radius, height / 2 - radius])
+                translate([0, y, z])
+                    rotate([0, 90, 0]) cylinder(h = depth, r = radius);
+}
+
+// A thin diagonal slit through a skirt corner. Its width is exactly the
+// diagonal separation between the internal corners of two adjacent sides.
+module diagonal_skirt_gap(x, y, angle) {
+    translate([x, y, skirt_height / 2])
+        rotate([0, 0, angle])
+            cube([2 * (corner_radius + skirt_wall) + 2,
+                  skirt_corner_gap, skirt_height + 0.2], center = true);
+}
+
+// All selected hardware removes its fastening envelope from the lid skirt.
+// These cuts stop at the lid body, retaining the outside cosmetic surface.
+module bulkhead_skirt_clearances() {
+    if (has_bulkhead("Pushbutton"))
+        translate([case_length - wall - fit_clearance -
+                   button_internal_clearance_depth, button_face_y, button_face_z])
+            rotate([0, 90, 0])
+                cylinder(h = button_internal_clearance_depth + wall + fit_clearance + 0.2,
+                         d = button_internal_nut_diameter + 2 * bulkhead_clearance);
+
+    if (has_bulkhead("LED"))
+        translate([case_length - wall - fit_clearance -
+                   led_internal_clearance_depth,
+                   led_face_y, led_face_z])
+            rotate([0, 90, 0])
+                cylinder(h = led_internal_clearance_depth + wall + fit_clearance + 0.2,
+                         d = led_internal_nut_diameter + 2 * bulkhead_clearance);
+
+    if (has_bulkhead("Footswitch"))
+        translate([wall + fit_clearance - 0.1, footswitch_face_y, footswitch_face_z])
+            rounded_clearance_x(footswitch_internal_clearance_depth,
+                                footswitch_internal_clearance_width + 2 * bulkhead_clearance,
+                                footswitch_internal_clearance_height + 2 * bulkhead_clearance,
+                                2);
+
+    if (has_bulkhead("Stand mount"))
+        translate([stand_mount_face_x, case_width - wall - fit_clearance + 0.1,
+                   stand_mount_face_z])
+            rotate([90, 0, 0])
+                cylinder(h = stand_mount_internal_clearance_depth + wall + fit_clearance + 0.2,
+                         d = stand_mount_internal_nut_diameter + 2 * bulkhead_clearance);
+}
+
+module lid_skirt() {
+    skirt_outer_x = wall + fit_clearance;
+    skirt_outer_y = wall + fit_clearance;
+    skirt_outer_length = case_length - 2 * (wall + fit_clearance);
+    skirt_outer_width = case_width - 2 * (wall + fit_clearance);
+    difference() {
+        rounded_prism([skirt_outer_length, skirt_outer_width, skirt_height],
+                      corner_radius - wall - fit_clearance);
+        translate([skirt_wall, skirt_wall, -0.1])
+            rounded_prism([skirt_outer_length - 2 * skirt_wall,
+                           skirt_outer_width - 2 * skirt_wall, skirt_height + 0.2],
+                          max(0.1, corner_radius - wall - fit_clearance - skirt_wall));
+
+        if (split_skirt_corners)
+            // Each slit is centred on an inside corner and has the same
+            // diagonal width: skirt_corner_gap.
+            diagonal_skirt_gap(skirt_wall, skirt_wall, 45);
+            diagonal_skirt_gap(skirt_outer_length - skirt_wall, skirt_wall, -45);
+            diagonal_skirt_gap(skirt_outer_length - skirt_wall,
+                               skirt_outer_width - skirt_wall, 45);
+            diagonal_skirt_gap(skirt_wall, skirt_outer_width - skirt_wall, -45);
+
+        // Convert world-space clearance cuts to the local skirt coordinate system.
+        translate([-skirt_outer_x, -skirt_outer_y,
+                   -(base_height - skirt_height)])
+            bulkhead_skirt_clearances();
+    }
+}
+
 // Simplified fit-check representation, not intended for printing.  It shows
 // the PCB, the protruding SD card, long-edge USB connectors, and CSI connector.
 module pi_mockup() {
@@ -182,42 +312,58 @@ module pi_mockup() {
     }
 }
 
-// Lightweight outline of the enclosure for an uncluttered fit-check preview.
-module wireframe_ring(z, thickness = 0.55) {
-    translate([0, 0, z])
-        difference() {
-            rounded_prism([case_length, case_width, thickness], corner_radius);
-            translate([thickness, thickness, -0.1])
-                rounded_prism([case_length - 2 * thickness,
-                               case_width - 2 * thickness, thickness + 0.2],
-                              corner_radius - thickness);
-        }
-}
-
-module case_wireframe() {
-    wire_diameter = 0.6;
-    full_height = base_height + lid_thickness;
-    color([0.2, 0.25, 0.3]) {
-        wireframe_ring(0);
-        wireframe_ring(base_height - 0.25);
-        wireframe_ring(full_height - 0.55);
-
-        // Four vertical reference lines follow the centre of each corner arc.
-        translate([corner_radius, corner_radius, 0])
-            cylinder(h = full_height, d = wire_diameter);
-        translate([case_length - corner_radius, corner_radius, 0])
-            cylinder(h = full_height, d = wire_diameter);
-        translate([corner_radius, case_width - corner_radius, 0])
-            cylinder(h = full_height, d = wire_diameter);
-        translate([case_length - corner_radius, case_width - corner_radius, 0])
-            cylinder(h = full_height, d = wire_diameter);
+// Reference-only representations of selected bulkhead hardware.  This module
+// intentionally uses the same include list and envelope parameters as the
+// manufactured case so the fit_check preview cannot get out of sync.
+module bulkhead_mockups() {
+    if (has_bulkhead("Pushbutton")) {
+        color([0.18, 0.35, 0.75])
+            translate([case_length - 0.1, button_face_y, button_face_z])
+                rotate([0, 90, 0])
+                    cylinder(h = 3, d = button_external_flange_diameter);
+        color([0.08, 0.12, 0.22])
+            translate([case_length - wall + 0.1, button_face_y, button_face_z])
+                rotate([0, -90, 0])
+                    cylinder(h = button_internal_clearance_depth,
+                             d = button_internal_nut_diameter);
     }
-}
 
-module fit_check() {
-    // Wireframe avoids transparency sorting artefacts in the OpenSCAD preview.
-    case_wireframe();
-    pi_mockup();
+    if (has_bulkhead("LED")) {
+        color([0.95, 0.15, 0.12])
+            translate([case_length - 0.1, led_face_y, led_face_z])
+                rotate([0, 90, 0])
+                    cylinder(h = 2, d = led_external_flange_diameter);
+        color([0.55, 0.05, 0.04])
+            translate([case_length - wall + 0.1, led_face_y, led_face_z])
+                rotate([0, -90, 0])
+                    cylinder(h = led_internal_clearance_depth,
+                             d = led_internal_nut_diameter);
+    }
+
+    if (has_bulkhead("Footswitch")) {
+        color([0.78, 0.55, 0.12])
+            translate([0.1, footswitch_face_y, footswitch_face_z])
+                rotate([0, -90, 0])
+                    cylinder(h = 3, d = footswitch_external_flange_diameter);
+        color([0.38, 0.22, 0.04])
+            translate([wall - 0.1, footswitch_face_y, footswitch_face_z])
+                rounded_clearance_x(footswitch_internal_clearance_depth,
+                                    footswitch_internal_clearance_width,
+                                    footswitch_internal_clearance_height, 2);
+    }
+
+    if (has_bulkhead("Stand mount")) {
+        color([0.35, 0.35, 0.38])
+            translate([stand_mount_face_x, case_width - 0.1, stand_mount_face_z])
+                rotate([-90, 0, 0])
+                    cylinder(h = 4, d = stand_mount_external_flange_diameter);
+        color([0.16, 0.16, 0.18])
+            translate([stand_mount_face_x, case_width - wall + 0.1,
+                       stand_mount_face_z])
+                rotate([90, 0, 0])
+                    cylinder(h = stand_mount_internal_clearance_depth,
+                             d = stand_mount_internal_nut_diameter);
+    }
 }
 
 module logo_ray(x, y, length, angle) {
@@ -284,13 +430,25 @@ module base() {
         translate([case_length / 2 - 2.5, -0.1, base_height - 2])
             cube([5, wall + 0.2, 2.1]);
 
-        // The button and LED mount through the small right-hand end face.
-        translate([case_length - wall - 0.1, button_face_y, button_face_z])
-            rotate([0, 90, 0])
-                cylinder(h = wall + 0.2, d = button_hole_diameter);
-        translate([case_length - wall - 0.1, led_face_y, led_face_z])
-            rotate([0, 90, 0])
-                cylinder(h = wall + 0.2, d = led_hole_diameter);
+        // Bulkhead mounting holes, included only when named in the list.
+        if (has_bulkhead("Pushbutton"))
+            translate([case_length - wall - 0.1, button_face_y, button_face_z])
+                rotate([0, 90, 0])
+                    cylinder(h = wall + 0.2, d = button_hole_diameter);
+        if (has_bulkhead("LED"))
+            translate([case_length - wall - 0.1, led_face_y, led_face_z])
+                rotate([0, 90, 0])
+                    cylinder(h = wall + 0.2, d = led_hole_diameter);
+        if (has_bulkhead("Footswitch"))
+            translate([-0.1, footswitch_face_y, footswitch_face_z])
+                rotate([0, 90, 0])
+                    cylinder(h = wall + 0.2, d = footswitch_hole_diameter);
+        if (has_bulkhead("Stand mount"))
+            // Start outside the wall; the 90° rotation drills toward -Y.
+            translate([stand_mount_face_x, case_width + 0.1,
+                       stand_mount_face_z])
+                rotate([90, 0, 0])
+                    cylinder(h = wall + 0.2, d = stand_mount_hole_diameter);
     }
 
     // Pi Zero's four PCB mounting points.  The small pegs prevent movement;
@@ -313,16 +471,7 @@ module lid() {
             // The inner skirt gives a repeatable, snug friction fit.
             translate([wall + fit_clearance, wall + fit_clearance,
                        base_height - skirt_height])
-                difference() {
-                    rounded_prism([case_length - 2 * (wall + fit_clearance),
-                                   case_width - 2 * (wall + fit_clearance), skirt_height],
-                                  corner_radius - wall - fit_clearance);
-                    translate([skirt_wall, skirt_wall, -0.1])
-                        rounded_prism([case_length - 2 * (wall + fit_clearance + skirt_wall),
-                                       case_width - 2 * (wall + fit_clearance + skirt_wall),
-                                       skirt_height + 0.2],
-                                      max(0.1, corner_radius - wall - fit_clearance - skirt_wall));
-                }
+                lid_skirt();
         }
 
         // Shallow top-face engraving; all elements remain clear of the rim.
@@ -334,12 +483,14 @@ if (part == "base")
     base();
 else if (part == "lid")
     lid();
-else if (part == "pi_mockup")
-    pi_mockup();
-else if (part == "fit_check")
-    fit_check();
-else {
+else if (part == "both") {
     base();
-    // Preview the fitted assembly with the lid raised slightly.
     translate([0, 0, 0.15]) lid();
+}
+else
+    assert(false, "part must be \"base\", \"lid\", or \"both\"");
+
+if (fit_check) {
+    pi_mockup();
+    bulkhead_mockups();
 }
