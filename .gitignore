@@ -1,0 +1,5 @@
+.DS_Store
+
+# SD card images are too large for plain Git
+*.img
+*.img.gz
